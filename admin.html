@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>لوحة الإدارة - نادي الكهرباء</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07090b;--panel:#11161a;--panel2:#171e23;--line:#243038;--txt:#e8f1ee;--mut:#8a9ba3;--green:#2dff8a;--cyan:#27e3ff;--red:#ff4d6a}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow-x:hidden}
+body{font-family:'Cairo',Tahoma,Arial,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+background-image:radial-gradient(800px 450px at 85% -10%,rgba(45,255,138,.10),transparent 60%),radial-gradient(700px 450px at 0 20%,rgba(39,227,255,.08),transparent 60%)}
+button,input,select{font-family:inherit;color:inherit;font-size:1rem}
+[hidden]{display:none!important}
+.wrap{max-width:900px;margin:auto;padding:18px 14px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px}
+h1{font-size:1.4rem;font-weight:900;color:var(--green);text-shadow:0 0 16px rgba(45,255,138,.5)}
+.login{max-width:380px;margin:12vh auto 0;text-align:center}
+.login p{color:var(--mut);margin:8px 0 16px;font-size:.9rem}
+input,select{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+input:focus,select:focus{outline:0;border-color:var(--cyan);box-shadow:0 0 14px rgba(39,227,255,.3)}
+input[type=date]{color-scheme:dark}
+.btn{border:0;border-radius:12px;padding:12px 18px;font-weight:800;cursor:pointer;background:linear-gradient(135deg,var(--green),var(--cyan));color:#02110a}
+.btn:disabled{opacity:.6;cursor:wait}
+.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+.err{color:var(--red);font-size:.88rem;min-height:1.3em;margin-top:10px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.filters{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-bottom:12px}
+.count{color:var(--mut);font-size:.9rem;margin:6px 2px 12px}
+.day{margin:16px 2px 8px;color:var(--cyan);font-weight:800}
+.row{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.tag{font-size:.8rem;font-weight:800;padding:4px 10px;border-radius:999px;border:1px solid var(--green);color:var(--green);white-space:nowrap}
+.tag.seven{border-color:var(--cyan);color:var(--cyan)}
+.info b{display:block;direction:ltr;text-align:right}
+.info span{color:var(--mut);font-size:.88rem;word-break:break-word}
+.del{background:rgba(255,77,106,.12);color:var(--red);border:1px solid var(--red);border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer}
+.del:hover{background:var(--red);color:#fff}
+.empty{text-align:center;color:var(--mut);padding:40px 10px}
+#toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));left:50%;transform:translate(-50%,30px);background:var(--panel);border:1px solid var(--green);padding:12px 18px;border-radius:14px;opacity:0;pointer-events:none;transition:.3s;max-width:92vw;text-align:center;z-index:9}
+#toast.show{opacity:1;transform:translate(-50%,0)}#toast.bad{border-color:var(--red)}
+@media(max-width:560px){.filters{grid-template-columns:1fr}.row{grid-template-columns:1fr auto}.row .tag{grid-column:1/-1;justify-self:start}}
+</style>
+</head>
+<body>
+
+<div id="loginView" class="wrap" hidden>
+  <div class="box login">
+    <h1>🔒 لوحة الإدارة</h1>
+    <p>نادي الكهرباء - أدخل كلمة سر الأدمن</p>
+    <input type="password" id="pw" placeholder="كلمة السر" autocomplete="current-password">
+    <button class="btn" id="loginBtn" style="width:100%;margin-top:12px">دخول</button>
+    <div class="err" id="err"></div>
+  </div>
+</div>
+
+<div id="panel" class="wrap" hidden>
+  <div class="top">
+    <h1>⚡ إدارة الحجوزات</h1>
+    <button class="btn ghost" id="logout">تسجيل الخروج</button>
+  </div>
+  <div class="filters">
+    <select id="fField"><option value="">كل الملاعب</option><option value="five">الملعب الخماسي</option><option value="seven">الملعب السباعي</option></select>
+    <input type="date" id="fDate" aria-label="فلتر التاريخ">
+    <button class="btn ghost" id="fClear">مسح الفلتر</button>
+  </div>
+  <div class="count" id="count"></div>
+  <div id="list"></div>
+</div>
+<div id="toast" role="status"></div>
+
+<script type="module">
+/* ===== الإعدادات ===== */
+// لازم نفس الإيميل ده يتعمل في Firebase Authentication ويتكتب في قواعد Firestore
+const ADMIN_EMAIL = "admin@kahraba.app";
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBPIHusubMt4GciAIl2VBUXRashGakQS6c",
+  authDomain: "malaeib-alkahraba.firebaseapp.com",
+  projectId: "malaeib-alkahraba",
+  storageBucket: "malaeib-alkahraba.firebasestorage.app",
+  messagingSenderId: "453661344040",
+  appId: "1:453661344040:web:1fd36b253076784abed01d"
+};
+const FIELD_NAMES = { five: "الخماسي", seven: "السباعي" };
+
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, "0");
+const fmt = h => { const x = h % 24, p = x >= 12 ? "م" : "ص", y = x % 12 || 12; return `${pad(y)}:00 ${p}`; };
+const dObj = s => new Date(s + "T00:00:00");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => { const n = new Date(); if (n.getHours() < 2) n.setDate(n.getDate() - 1); return iso(n); }; // قبل 2 ص = لسه يوم امبارح
+let tt;
+function toast(m, bad) { const t = $("#toast"); t.textContent = m; t.className = "show" + (bad ? " bad" : ""); clearTimeout(tt); tt = setTimeout(() => t.className = "", 3200); }
+
+let fsm, auth, db, authm, unsub = null, all = [];
+try {
+  const B = "https://www.gstatic.com/firebasejs/10.12.2/";
+  const [appm, f, a] = await Promise.all([import(B + "firebase-app.js"), import(B + "firebase-firestore.js"), import(B + "firebase-auth.js")]);
+  fsm = f; authm = a;
+  const app = appm.initializeApp(FIREBASE_CONFIG);
+  db = f.getFirestore(app); auth = a.getAuth(app);
+} catch (e) { document.body.innerHTML = "<p style='padding:30px;text-align:center'>تعذر تحميل Firebase، تحقق من الإنترنت.</p>"; throw e; }
+
+/* ===== تسجيل الدخول ===== */
+async function login() {
+  const pw = $("#pw").value, btn = $("#loginBtn");
+  if (!pw) { $("#err").textContent = "اكتب كلمة السر"; return; }
+  btn.disabled = true; $("#err").textContent = "";
+  try { await authm.signInWithEmailAndPassword(auth, ADMIN_EMAIL, pw); $("#pw").value = ""; }
+  catch (e) {
+    const c = e.code || "";
+    $("#err").textContent = c.includes("too-many") ? "محاولات كتير، استنى شوية وجرب تاني"
+      : c.includes("network") ? "مشكلة في الاتصال بالإنترنت"
+      : c.includes("operation-not-allowed") ? "فعّل Email/Password من Firebase Authentication"
+      : "كلمة السر غير صحيحة";
+  } finally { btn.disabled = false; }
+}
+$("#loginBtn").onclick = login;
+$("#pw").onkeydown = e => { if (e.key === "Enter") login(); };
+$("#logout").onclick = () => authm.signOut(auth);
+
+authm.onAuthStateChanged(auth, u => {
+  const ok = u && u.email === ADMIN_EMAIL;
+  if (u && !ok) authm.signOut(auth);
+  $("#loginView").hidden = !!ok; $("#panel").hidden = !ok;
+  unsub && unsub(); unsub = null;
+  if (ok) start();
+});
+
+/* ===== عرض وإلغاء الحجوزات ===== */
+function start() {
+  const q = fsm.query(fsm.collection(db, "bookings"), fsm.where("date", ">=", today()));
+  unsub = fsm.onSnapshot(q, snap => {
+    all = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    render();
+  }, () => toast("تعذر قراءة الحجوزات", true));
+}
+function render() {
+  const ff = $("#fField").value, fd = $("#fDate").value;
+  const rows = all.filter(b => (!ff || b.field === ff) && (!fd || b.date === fd))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.hour - b.hour || a.field.localeCompare(b.field));
+  $("#count").textContent = `عدد الساعات المحجوزة: ${rows.length}`;
+  const list = $("#list"); list.innerHTML = "";
+  if (!rows.length) { list.innerHTML = '<div class="empty">لا توجد حجوزات 🎉</div>'; return; }
+  let last = "";
+  rows.forEach(b => {
+    if (b.date !== last) {
+      last = b.date;
+      const h = document.createElement("div"); h.className = "day";
+      h.textContent = "📅 " + dObj(b.date).toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      list.appendChild(h);
+    }
+    const r = document.createElement("div"); r.className = "row";
+    const tag = document.createElement("span"); tag.className = "tag " + b.field; tag.textContent = FIELD_NAMES[b.field] || b.field;
+    const info = document.createElement("div"); info.className = "info";
+    const t = document.createElement("b"); t.textContent = `${fmt(b.hour)} - ${fmt(b.hour + 1)}`;
+    const n = document.createElement("span"); n.textContent = "👤 " + (b.name || "-");
+    info.append(t, n);
+    const del = document.createElement("button"); del.className = "del"; del.textContent = "إلغاء الحجز";
+    del.onclick = () => cancel(b, del);
+    r.append(tag, info, del); list.appendChild(r);
+  });
+}
+async function cancel(b, btn) {
+  const msg = `إلغاء حجز ${b.name}؟\n${FIELD_NAMES[b.field]} - ${b.date} - ${fmt(b.hour)}\nالساعة هتبقى متاحة للعملاء فوراً.`;
+  if (!confirm(msg)) return;
+  btn.disabled = true;
+  try { await fsm.deleteDoc(fsm.doc(db, "bookings", b.id)); toast("تم الإلغاء والساعة بقت متاحة ✅"); }
+  catch (e) { btn.disabled = false; toast(e.code === "permission-denied" ? "غير مصرح: حدّث قواعد Firestore" : "حدث خطأ، حاول تاني", true); }
+}
+["#fField", "#fDate"].forEach(s => $(s).onchange = render);
+$("#fClear").onclick = () => { $("#fField").value = ""; $("#fDate").value = ""; render(); };
+</script>
+</body>
+</html>
